@@ -78,12 +78,15 @@ tesis, tesis de maestría y RSL.
   `python3 scripts/generate_contract_pdf.py` (necesitan `python-docx`, `reportlab` y `pypdf`; el PDF debe salir en
   2 páginas) y sube el `?v=` de los enlaces en `src/contract-page.jsx` para que nadie reciba la copia en caché.
 - **Firma y huella.** El bloque de firmas trae, para cada parte, la línea de firma y el recuadro «Huella digital».
-  Por decisión del dueño (14-11-2026) el modelo público va **firmado por EL PRESTADOR**: su firma y su huella están
-  en `public/assets/contrato/` (PNG con fondo transparente; la huella en resolución reducida, 300 px de alto), el
-  modelo las declara en `signatures[0].signatureImage` / `fingerprintImage` y el Word y el PDF, regenerados sin
-  argumentos, las incrustan. `vercel.json` sirve esa carpeta con `X-Robots-Tag: noindex` y `robots.txt` la excluye,
-  para que no aparezca en buscadores. `npm run quality` exige que la web, el Word y el PDF coincidan: para volver a un
-  modelo sin firmar, quita las dos claves y la carpeta y regenera las descargas.
+  Desde el 09-12-2026 el modelo público va **sin firmar**: la línea y el recuadro quedan vacíos para las dos partes y
+  cada una firma y pone su huella al imprimirlo. `src/data/contract-template.json` no declara `signatureImage` ni
+  `fingerprintImage`, la carpeta `public/assets/contrato/` no existe y el Word y el PDF de `public/downloads/` se
+  regeneran sin argumentos. `npm run quality` falla si el modelo vuelve a declarar la firma o la huella del prestador,
+  si existe `public/assets/contrato/` o `dist/assets/contrato/`, o si el Word o el PDF publicados traen imágenes.
+  `vercel.json` (`X-Robots-Tag: noindex` para `/assets/contrato/`) y `robots.txt` (`Disallow: /assets/contrato/`)
+  conservan sus reglas por si una imagen llegara a publicarse por error. La firma y la huella del representante se
+  guardan solo en una carpeta privada fuera del proyecto (por ejemplo `~/tesis20-privado/`), nunca en este
+  repositorio, que es público.
 - **Copias firmadas aparte** (otra firma, o una copia para un cliente concreto): genéralas **fuera de esta carpeta**,
   `python3 scripts/generate_contract_docx.py --signature ~/tesis20-privado/firma.png --fingerprint ~/tesis20-privado/huella.png --output ~/tesis20-privado/contrato-firmado.docx`
   (igual con `generate_contract_pdf.py` y `.pdf`). Los generadores exigen `--output` fuera del proyecto cuando reciben
