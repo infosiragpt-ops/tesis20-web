@@ -742,6 +742,14 @@ for (const key of ["signatureImage", "fingerprintImage"]) {
     `Solo el prestador puede traer ${key} en el modelo de contrato: el cliente firma su copia.`,
   );
 }
+// 2026-12: la firma y la huella reales del prestador se retiraron del modelo
+// público (con ellas, cualquiera podía armar un Word «firmado por la empresa»)
+// y no deben volver. La copia firmada de un cliente se genera aparte, fuera
+// del repositorio, con --signature --fingerprint --output.
+check(
+  !providerSignature?.signatureImage && !providerSignature?.fingerprintImage,
+  "El modelo público del contrato no debe traer la firma ni la huella del prestador (signatureImage / fingerprintImage): genera la copia firmada aparte, fuera del repositorio, con --signature --fingerprint --output.",
+);
 // Si algún día se publican, la firma y la huella no deben llegar a los buscadores.
 check(
   vercel.headers.some(
