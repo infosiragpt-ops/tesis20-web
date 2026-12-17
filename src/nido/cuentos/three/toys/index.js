@@ -10,6 +10,7 @@ import * as campana from "./campana.js";
 import * as canasta from "./canasta.js";
 import * as caracola from "./caracola.js";
 import * as casa from "./casa.js";
+import { buildWolf } from './lobo-cerditos.js';
 import * as cerdito from "./cerdito.js";
 import * as cohete from "./cohete.js";
 import * as cometa from "./cometa.js";
@@ -35,9 +36,9 @@ import { SCULPTED_FANTASY } from './sculpted-fantasy.js';
 import { SCULPTED_STORY_PEOPLE } from './sculpted-story-people.js';
 import { bakeToy } from './bake.js';
 
-const pipo = { id: "pipo", label: "Pipo", build: () => cerdito.build({ hat: true, item: "paja" }) };
-const lolo = { id: "lolo", label: "Lolo", build: () => cerdito.build({ shirt: "#4fa85f", item: "madera" }) };
-const tito = { id: "tito", label: "Tito", build: () => cerdito.build({ plaid: true, item: "badilejo" }) };
+const pipo = { id: "pipo", label: "Pipo", build: (tools) => cerdito.build({ tools, item: "paja" }) };
+const lolo = { id: "lolo", label: "Lolo", build: (tools) => cerdito.build({ tools, item: "madera" }) };
+const tito = { id: "tito", label: "Tito", build: (tools) => cerdito.build({ tools, item: "badilejo" }) };
 const REGISTRY = { arbol, barco, cactus, campana, canasta, caracola, casa, cerdito, cohete, cometa, escalera, estrella, farol, frasco, gorro, luna, manzana, olla, quena, ramo, tambor, tren, nina, nino, nina2, maquinista, pipo, lolo, tito, caracol, "concha-caracol": concha };
 
 // Tamaño relativo en el diorama: las criaturas pequeñas se ven pequeñas
@@ -126,10 +127,13 @@ export function badgeToy(texture, accent = "#d9a95a") {
  * Se hornea aquí y no en `finish()` porque algunos constructores terminan en
  * `fit()` (cerditos, animales de Pulgarcito). `bake: false` es para pruebas.
  */
-export function buildToy(id, { emblemTexture, bake = true } = {}) {
+export function buildToy(id, { emblemTexture, bake = true, bookId, tools = true } = {}) {
   const module = REGISTRY[id];
   if (!module) return badgeToy(emblemTexture || null);
-  const toy = module.build();
+  let toy;
+  if (bookId === 'cerditos' && id === 'lobo') toy = buildWolf();
+  else if (module === pipo || module === lolo || module === tito) toy = module.build(tools);
+  else toy = module.build();
   if (bake) bakeToy(toy);
   return toy;
 }
