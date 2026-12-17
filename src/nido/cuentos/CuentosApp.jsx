@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BOOKS, PIN_LABELS, TOTAL_PINS, TOTAL_QUIZ, TOTAL_STARS, bookPins } from "./cuentos-data.js";
-import { BookCover, Scene, Souvenir, pinSpot } from "./cuentos-scene.jsx";
+import { BookCover, SceneBackdrop, Souvenir, pinSpot } from "./cuentos-scene.jsx";
 import { seeded } from "./cuentos-art-base.jsx";
 import { emblemFor } from "./cuentos-art-props.jsx";
-import { CAST } from "./cuentos-art-cast.jsx";
+import { PIN_CAST } from "./cuentos-art-cast.jsx";
 import { MEDALS, bookStatus, totals, useProgress } from "./cuentos-progress.js";
 import {
   isMuted,
@@ -138,7 +138,7 @@ export default function CuentosApp() {
       coverTexture: (book) => coverArtTexture(book),
       emblemTexture: (pinId) => {
         const emblem = emblemFor(pinId);
-        const Art = CAST[pinId]?.Art;
+        const Art = PIN_CAST[pinId]?.Art;
         return svgElementToTexture(
           `emblem-${pinId}`,
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">
@@ -283,7 +283,7 @@ export default function CuentosApp() {
     try {
       const layerTexture = await svgElementToTexture(
         `layer-${book.id}-${pageIndex}`,
-        <Scene book={book} pageIndex={pageIndex} interactive={false} showPin={false} showCast={false} sky={false} omit={WORK_PROPS} />,
+        <SceneBackdrop book={book} pageIndex={pageIndex} sky={false} omit={WORK_PROPS} />,
         1000,
         640,
       );
@@ -294,7 +294,7 @@ export default function CuentosApp() {
     try {
       return await paintedBackdropTexture(book, pageIndex, layer);
     } catch {
-      return svgElementToTexture(`page-${book.id}-${pageIndex}`, <Scene book={book} pageIndex={pageIndex} interactive={false} showPin={false} showCast={false} omit={WORK_PROPS} />, 1000, 640);
+      return svgElementToTexture(`page-${book.id}-${pageIndex}`, <SceneBackdrop book={book} pageIndex={pageIndex} omit={WORK_PROPS} />, 1000, 640);
     }
   }, []);
 

@@ -22,6 +22,7 @@ import {
   flatTexture,
 } from "./textures.js";
 import { createBook3D, BOOK_W, BOOK_H, BOOK_T } from "./book3d.js";
+import { poseFace } from "./toys/lobo-cerditos.js";
 import { buildToy, ghostify, PIN_TOY, hasToy } from "./toys/index.js";
 import { mat, blob, box, cyl, cone } from "./toys/_shared.js";
 import { bookIndexAt, bookPositionAt, clamp, clampZoom, dragScale, settleBook, deskDragIntent, dragProgress, shouldCompleteDrag } from "./library-gestures.js";
@@ -421,10 +422,10 @@ export function createStage(canvas, options) {
     mountToy(holder, id, { ghost: false });
   });
 
-  function mountToy(holder, toyId, { ghost }) {
+  function mountToy(holder, toyId, { ghost, bookId }) {
     holder.clear();
     const build = (texture) => {
-      const toy = buildToy(toyId, { emblemTexture: texture });
+      const toy = buildToy(toyId, { emblemTexture: texture, bookId });
       if (ghost) ghostify(toy);
       holder.add(withoutShadows(toy));
       addHitArea(holder);
@@ -451,16 +452,54 @@ export function createStage(canvas, options) {
   }
 
   const deskToys = [];
+  const deskCast = [];
+  function welcomePigs() {
+    for (const [i, id] of ['lolo','pipo','tito'].entries()) {
+      const holder = new THREE.Group();
+      holder.userData.toyId = holder.userData.pinId = id;
+      holder.userData.welcome = true;
+      holder.rotation.y = .32 - i*.13;
+      const toy = withoutShadows(buildToy(id, { tools: false }));
+      findPart(toy, 'head').rotation.x -= .46;
+      holder.add(toy);
+      addHitArea(holder);
+      scene.add(holder);
+      deskCast.push(holder);
+      toyGroups.push(holder);
+      toyState.set(holder, { phase: i*1.7, hop: 0, wiggle: 0 });
+    }
+    arrangeWelcome();
+  }
+
+  function arrangeWelcome() {
+    // En tabletas el espacio a la izquierda del libro es demasiado estrecho.
+    const compact = window.innerWidth / window.innerHeight < 1.5;
+    // A partir de 761 px el panel del cuento está a la derecha.
+    const center = window.innerWidth > 760 ? -.19 : 0;
+    deskCast.forEach((holder, i) => {
+      const middle = i === 1;
+      holder.position.set(compact ? center + (i-1)*.283 : -1.15 + i*.304, 0,
+        compact ? (middle ? -.13 : -.21) : (middle ? .89 : .79));
+      holder.scale.setScalar(compact ? .98 : 1.22);
+    });
+  }
+
   let pageActors = [];
   // Actores de la página por id (pipo, lobo…) para las acciones narradas.
   const pageActorById = new Map();
 
+  function deskSlot(i) {
+    // El quinto recuerdo no debe quedar delante de Pipo en vertical.
+    return deskCast.length && i === 4 ? [.59, .08] : DESK_SLOTS[i];
+  }
+
   function spawnDeskToys(book, ownedPins) {
     clearDeskToys(true);
+    if (book.id === 'cerditos') welcomePigs();
     const pins = book.pages.filter((page) => page.pin).map((page) => page.pin);
     pins.slice(0, DESK_SLOTS.length).forEach((pinId, i) => {
       const holder = new THREE.Group();
-      const [x, z] = DESK_SLOTS[i];
+      const [x, z] = deskSlot(i);
       holder.position.set(x, 1.4, z);
       holder.userData.toyId = PIN_TOY[pinId] || pinId;
       holder.userData.pinId = pinId;
@@ -470,12 +509,13 @@ export function createStage(canvas, options) {
       deskToys.push(holder);
       toyState.set(holder, { phase: i * 0.9, hop: 0, wiggle: 0 });
       holder.scale.setScalar(1.05);
-      mountToy(holder, PIN_TOY[pinId] || pinId, { ghost: !ownedPins.includes(pinId) });
+      mountToy(holder, PIN_TOY[pinId] || pinId, { ghost: !ownedPins.includes(pinId), bookId: book.id });
       tween(holder.position, { y: 0 }, { duration: reduceMotion ? 0.01 : 0.9, delay: 0.25 + i * 0.12, easing: ease.outBounce });
     });
   }
 
   function clearDeskToys(immediate = false) {
+    deskCast.splice(0).forEach(releaseToy);
     deskToys.splice(0).forEach((holder, i) => {
       const remove = () => releaseToy(holder);
       if (immediate || reduceMotion) remove();
@@ -628,7 +668,10 @@ export function createStage(canvas, options) {
     // Primero los objetos de la historia (la olla, la casa…); el cielo (luna,
     // estrellas, sol, nubes) solo rellena si sobra sitio.
     const SKY = new Set(["luna", "estrellas", "estrella", "sol", "nubes", "niebla", "viento", "nieve"]);
+    // El cielo ya está en la lámina y la casa se construye pieza por pieza.
+    const building = selected.book.id === 'cerditos' && page.work;
     const propIds = [...(page.props || [])]
+      .filter(id => !building || (id !== building.task && !SKY.has(id)))
       .sort((a, b) => Number(SKY.has(a)) - Number(SKY.has(b)))
       .map((id) => (hasToy(id) ? id : STORY_PROP_TO_TOY[id]))
       .filter((id, index, list) => id && hasToy(id) && !castIds.includes(id) && list.indexOf(id) === index)
@@ -652,10 +695,20 @@ export function createStage(canvas, options) {
     pageActors.push(platform);
 
     const layout = dioramaLayout(castIds.length, propIds.length);
+    if (building?.built && castIds.length > 1) {
+      // La última plaza es del lobo. Reservar el extremo derecho para la casa.
+      for (const slot of layout.slice(0, castIds.length)) {
+        slot.x = slot.x * .9 - .017;
+        if (castIds.length === 3) slot.scale *= .91;
+      }
+    }
     let enteredSound = false;
     candidates.forEach((id, index) => {
       const holder = new THREE.Group();
-      const actor = buildToy(id);
+      // Solo llevan su herramienta cuando están construyendo. Las manos
+      // quedan libres para saludar, correr y abrazar a los hermanos.
+      const tools = building?.actor === id && !building.built && page.acts?.[id] === "build";
+      const actor = buildToy(id, { bookId: selected.book.id, tools });
       const slot = layout[index];
       // Las criaturas pequeñas (mariposa, picaflor…) no miden lo que un cerdito.
       const target = slot.scale * (TOY_SCALE[id] || 1);
@@ -1148,7 +1201,12 @@ export function createStage(canvas, options) {
     selected.dioramaRoot.add(root);
     const site = new THREE.Group();
     site.position.set(task.gather ? 0 : WORK_SITE_X, 0, task.gather ? 0.01 : 0);
-    site.scale.setScalar(task.gather ? 1.1 : WORK_SCALE);
+    if (selected.book.id === 'cerditos' && spec.built) {
+      // A la derecha y detrás del lobo. Dejar sitio para los tres actores.
+      root.position.z = .032;
+      site.position.x = page.cast.length === 3 ? .184 : .163;
+      site.scale.setScalar(page.cast.length === 3 ? .69 : .84);
+    } else site.scale.setScalar(task.gather ? 1.1 : WORK_SCALE);
     root.add(site);
     const pieces = buildWorkPieces(spec.task);
     pieces.forEach((piece) => {
@@ -1344,7 +1402,7 @@ export function createStage(canvas, options) {
   // figura declara en userData (head, arm, wing, flutter, tail, ear, leg,
   // spray). El bucle principal restaura la pose de reposo de esas partes cada
   // fotograma, así que aquí sólo se suman desplazamientos.
-  function applyAct(actor, wallT) {
+  function applyAct(actor, wallT, speech) {
     let burst = actor.userData.burst;
     if (burst && burstNow(burst) >= burst.end) {
       actor.userData.burst = null;
@@ -1361,6 +1419,10 @@ export function createStage(canvas, options) {
     const baseX = actor.userData.baseX ?? actor.position.x;
     const baseY = actor.userData.baseY ?? 0;
     actor.position.x = baseX;
+    if (selected?.book.id === 'cerditos' && actor.userData.isCast) {
+      const mouth = findPart(actor, 'mouth');
+      if (mouth) poseFace(mouth, findParts(actor, 'brow'), findParts(actor, 'jaw'), act, speech, t);
+    }
     if (!act) return false;
     const head = findPart(actor, "head");
     const arms = findParts(actor, "arm");
@@ -1700,6 +1762,7 @@ export function createStage(canvas, options) {
   function setOpenT(t) {
     openT = clamp(t, 0, 1);
     selected?.setOpen(openT);
+    deskCast.forEach(holder => { holder.visible = openT < .2; });
   }
 
   // Ancho del libro en píxeles de pantalla: el recorrido completo de «abrir».
@@ -2083,6 +2146,12 @@ export function createStage(canvas, options) {
 
   /* ---------------------------- estados ----------------------------- */
   function viewFor(name) {
+    const aspect = window.innerWidth / window.innerHeight;
+    if (name === 'reading' && selected?.book.id === 'cerditos' && aspect >= .85 && aspect < 1.1) {
+      // Incluir al tercer hermano cuando el lienzo es casi cuadrado.
+      const x = CAM.reading.pos[0] + (1.1 - aspect) * .55;
+      return { pos: [x, ...CAM.reading.pos.slice(1)], look: [x, ...CAM.reading.look.slice(1)] };
+    }
     if (name === 'reading' && selected?.book.source && window.innerWidth / window.innerHeight >= 0.85) {
       // Deja visible el final de las páginas largas por encima de los controles.
       return { pos: [-0.14, 1.7, 2.65], look: [-0.14, 0.26, 0.6] };
@@ -2208,7 +2277,7 @@ export function createStage(canvas, options) {
       if (cinema && selected === entry) measureDiorama();
     });
     deskToys.forEach((holder, i) => {
-      const [x, z] = DESK_SLOTS[i];
+      const [x, z] = deskSlot(i);
       tween(holder.position, { x: x * 1.25, z: z + 0.12 }, { duration: d, easing: ease.inOut });
     });
   }
@@ -2242,7 +2311,7 @@ export function createStage(canvas, options) {
       if (!instant) moveCamera(viewFor("desk"), d);
       if (!instant) scheduleHint(d + 1.2);
       deskToys.forEach((holder, i) => {
-        const [x, z] = DESK_SLOTS[i];
+        const [x, z] = deskSlot(i);
         tween(holder.position, { x, z }, { duration: d, easing: ease.inOut });
       });
     }
@@ -2452,6 +2521,7 @@ export function createStage(canvas, options) {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
+    arrangeWelcome();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     shelfPan.x = clampPan(shelfPan.x);
@@ -2560,6 +2630,11 @@ export function createStage(canvas, options) {
         if (part.userData.tail) part.rotation[part.userData.tail === "x" ? "x" : "y"] += Math.sin(clock.t * 2.4 + state.phase) * 0.1;
         if (part.userData.ear && !part.userData.sway) part.rotation.z += Math.sin(clock.t * 1.7 + state.phase + part.userData.ear) * 0.04 * part.userData.ear;
       });
+      if (holder.userData.welcome && !reduceMotion) {
+        const wave = Math.max(0, Math.sin(clock.t*1.5 + state.phase));
+        const arm = findParts(holder, 'arm').find(part => part.userData.arm > 0);
+        if (arm) arm.rotation.z += (1.91 + .24*Math.sin(clock.t*10))*wave;
+      }
       applyBlink(holder, clock.t);
       applyGlow(holder, dt);
       // El protagonista del libro enfocado en la repisa se mece un poco más.
@@ -2637,7 +2712,7 @@ export function createStage(canvas, options) {
       }
       // La cabeza acompaña el giro suavizado, también mientras se desgira.
       if (head && lookYaw) head.rotation.y += lookYaw * 0.45;
-      applyAct(actor, clock.t);
+      applyAct(actor, clock.t, isSpeaker ? talkPulse : 0);
       if (isSpeaker) {
         actor.position.y += talkHop;
         actor.rotation.x += talkNod;

@@ -1,218 +1,182 @@
-// Cerdito de cuento al estilo de la portada: cabezón, ojos grandes con brillo,
-// sonrisa abierta, orejas grandes, hocico redondo y colita en espiral. Tres
-// variantes por ropa y objeto: Pipo (sombrero de paja, overol celeste, brazada
-// de paja), Lolo (camiseta verde, tabla de madera) y Tito (camisa a cuadros
-// roja, overol azul, badilejo). Cabeza y brazos llevan marcas en userData
-// para que el escenario los anime según la página.
-import * as THREE from "three";
-import { mat, mesh, blob, box, cyl, cone, fit } from "./_shared.js";
-import { tube, eyePair, RIG_REVISION } from './sculpting.js';
+import * as THREE from 'three';
+import { mat, ell, part, tube, finish } from './sculpting.js';
+import { sculpt, eyes, smile } from './cerditos-shapes.js';
 
-export const id = "cerdito";
-export const label = "Cerdito";
+export const id = 'cerdito';
+export const label = 'Cerdito';
 
-function plaidTexture() {
-  // Sin DOM (tests en Node) no hay canvas: la camisa queda roja lisa.
-  if (typeof document === "undefined") return null;
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#d9483f";
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
-  for (let i = 0; i < 128; i += 32) {
-    ctx.fillRect(i, 0, 12, 128);
-    ctx.fillRect(0, i, 128, 12);
+function boater(head, gold, band) {
+  const hat = part(head, null, null, [0,16.6,-1.8]);
+  hat.rotation.set(-.13,.04,-.115);
+  sculpt(hat, 'boater', mat('#f5b741', { rough:.83 }), [0,0,0], { sides: 36 });
+  for (const [y, radius, thick, material] of [[1,28.3,.76,gold],[4.1,17.55,1.83,band],[6,17,.5,gold]]) {
+    const cord = new THREE.Mesh(new THREE.TorusGeometry(radius,thick,8,40), material);
+    cord.rotation.x = Math.PI/2;
+    cord.scale.y = .93;
+    cord.position.y = y;
+    cord.castShadow = true;
+    hat.add(cord);
   }
-  ctx.fillStyle = "rgba(90,20,20,0.35)";
-  for (let i = 16; i < 128; i += 32) {
-    ctx.fillRect(i, 0, 5, 128);
-    ctx.fillRect(0, i, 128, 5);
+  const daisy = part(hat, null, null, [-11,5.5,13.6]);
+  daisy.rotation.y = -.56;
+  const petal = mat('#fff9d4');
+  for (let i=0; i<7; i++) {
+    const a = i*2*Math.PI/7;
+    ell(daisy, petal, [-Math.sin(a)*2.3, Math.cos(a)*2.3, 0], [1.24,2.2,.56], [0,0,a], 8);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  ell(daisy, gold, [0,0,.7], [1.78,1.78,.92], undefined, 12);
 }
 
-export function build({ outfit = "#5aa0d8", hat = false, shirt = null, plaid = false, item = null } = {}) {
-  const g = new THREE.Group();
-  const pink = mat("#dcb2a8", { rough: 0.79 , surface: "skin" });
-  const pinkDark = mat("#bf8f88", { rough: 0.75 , surface: "skin" });
-  const nostril = mat("#b5637e", { rough: 0.4 });
-  const mouth = mat("#8e2f3f", { rough: 0.5 });
-  const tongue = mat("#e97a92", { rough: 0.5 });
-  const denim = mat(outfit, { rough: 0.8, surface: "cloth" });
-  const denimDark = mat("#3f7bb0", { rough: 0.8 });
-  const gold = mat("#f2c14e", { rough: 0.45 });
-  const brow = mat("#8e5a3c", { rough: 0.6 });
-
-  /* -------------------------------- cuerpo ------------------------------- */
-  const body = blob(0.078, pink, { y: 0.15 });
-  body.scale.set(1, 1.08, 0.9);
-  g.add(body);
-  let torsoMat = denim;
-  if (shirt) torsoMat = mat(shirt, { rough: 0.85, surface: "cloth" });
-  if (plaid) {
-    const map = plaidTexture();
-    torsoMat = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.85 }) : mat("#d9483f", { rough: 0.85 });
-  }
-  if (shirt || plaid) {
-    // Camiseta: cubre el torso hasta el cuello con mangas cortas
-    const tee = cyl(0.066, 0.078, 0.11, torsoMat, { y: 0.16 }, 28);
-    g.add(tee);
-    [-1, 1].forEach((side) => g.add(cyl(0.024, 0.026, 0.04, torsoMat, { x: side * 0.075, y: 0.185, rz: side * 0.6 }, 14)));
-  }
-  if (shirt && !plaid) {
-    // Shorts verde oscuro bajo la camiseta
-    g.add(cyl(0.079, 0.072, 0.055, mat("#2f6b3a", { rough: 0.85 }), { y: 0.1 }, 28));
-  }
-  if (!shirt || plaid) {
-    // Overol: peto, tirantes, bolsillo y botones
-    const pants = cyl(0.079, 0.074, 0.075, denim, { y: 0.108 }, 28);
-    g.add(pants);
-    g.add(box(0.062, 0.052, 0.02, denim, { y: 0.178, z: 0.066 }));
-    g.add(box(0.036, 0.026, 0.006, denimDark, { y: 0.17, z: 0.078 }));
-    [-1, 1].forEach((side) => {
-      g.add(box(0.014, 0.075, 0.008, denim, { x: side * 0.024, y: 0.222, z: 0.06, rx: -0.35 }));
-      g.add(blob(0.006, gold, { x: side * 0.024, y: 0.2, z: 0.078 }));
-    });
-  }
-
-  /* -------------------------- patas y pezuñas --------------------------- */
-  [-1, 1].forEach((side) => {
-    const leg=new THREE.Group();leg.userData.leg=side;leg.position.set(side*.036,.076,0);g.add(leg);
-    tube(leg,pink,[[0,0,0],[side*.003,-.028,.004],[0,-.060,.004]],[.024,.020,.018],{segments:12,sides:12});
-    const hoof = blob(0.024, pinkDark, { y: -0.065, z: 0.006 });
-    hoof.scale.set(1, 0.5, 1.15);
-    leg.add(hoof);
-  });
-
-  /* -------------------------------- cabeza ------------------------------- */
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.3, 0.01);
-  headGroup.userData.head = 1;
-  const head = blob(0.098, pink, { y: 0 });
-  head.scale.set(1.12, 1, 1);
-  headGroup.add(head);
-  // Mejillas rosadas
-  [-1, 1].forEach((side) => {
-    const cheek = blob(0.02, pinkDark, { x: side * 0.07, y: -0.03, z: 0.07 });
-    cheek.scale.set(1, 0.65, 0.5);
-    headGroup.add(cheek);
-  });
-  // Hocico grande con fosas
-  const snout = blob(0.04, pinkDark, { y: -0.02, z: 0.095 });
-  snout.scale.set(1.35, 0.95, 0.7);
-  headGroup.add(snout);
-  [-1, 1].forEach((side) => {
-    const hole = blob(0.009, nostril, { x: side * 0.017, y: -0.018, z: 0.122 });
-    hole.scale.set(1, 1.3, 0.5);
-    headGroup.add(hole);
-  });
-  // Boca abierta y sonriente con lengua
-  const smile = blob(0.026, mouth, { y: -0.066, z: 0.086 });
-  smile.scale.set(1.5, 0.55, 0.45);
-  headGroup.add(smile);
-  const tng = blob(0.012, tongue, { y: -0.072, z: 0.094 });
-  tng.scale.set(1.2, 0.45, 0.6);
-  headGroup.add(tng);
-  // Ojos grandes con brillo y cejas
-  eyePair(headGroup,{spread:.04,y:.03,z:.086,radius:.02,iris:'#735439',friendly:true});
-  [-1, 1].forEach((side) => {
-    const b = mesh(new THREE.TorusGeometry(0.014, 0.0025, 8, 20, Math.PI * 0.8), brow, { x: side * 0.04, y: 0.056, z: 0.09, rz: side * 0.2 + Math.PI * 0.1 });
-    headGroup.add(b);
-  });
-  // Orejas grandes, hacia afuera, con interior rosado
-  [-1, 1].forEach((side) => {
-    const ear = cone(0.036, 0.085, pink, { x: side * 0.078, y: 0.088, z: -0.01, rz: side * -0.75, rx: -0.25 }, 16);
-    ear.scale.set(1, 1, 0.45);
-    headGroup.add(ear);
-    const inner = cone(0.024, 0.06, pinkDark, { x: side * 0.078, y: 0.084, z: 0.001, rz: side * -0.75, rx: -0.25 }, 16);
-    inner.scale.set(1, 1, 0.4);
-    headGroup.add(inner);
-  });
-  g.add(headGroup);
-
-  /* ------------------------------- sombrero ------------------------------ */
-  if (hat) {
-    const straw = mat("#e6c46e", { rough: 0.85 });
-    const strawDark = mat("#c9a34c", { rough: 0.85 });
-    const band = mat("#a8673b", { rough: 0.7 });
-    const brim = cyl(0.13, 0.135, 0.012, straw, { y: 0.086, rx: 0.12 }, 36);
-    headGroup.add(brim);
-    headGroup.add(cyl(0.062, 0.078, 0.05, straw, { y: 0.115, rx: 0.12 }, 32));
-    headGroup.add(cyl(0.079, 0.08, 0.012, band, { y: 0.097, rx: 0.12 }, 32));
-    headGroup.add(mesh(new THREE.TorusGeometry(0.131, 0.005, 8, 40), strawDark, { y: 0.086, rx: Math.PI / 2 + 0.12 }));
-  }
-
-  /* -------------------------------- brazos ------------------------------- */
-  const arms = {};
-  [-1, 1].forEach((side) => {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.078, 0.2, 0.012);
-    arm.rotation.z = side * 0.55;
-    arm.userData.sway = side * 0.6;
-    arm.userData.arm = side;
-    arm.add(cyl(0.017, 0.019, 0.085, pink, { y: -0.04 }, 14));
-    arm.add(blob(0.02, pink, { y: -0.085 }));
-    arms[side] = arm;
-    g.add(arm);
-  });
-
-  /* -------------------------------- objeto ------------------------------- */
-  if (item === "paja") {
-    // Brazada de paja apretada contra el pecho
-    const strawMat = mat("#e9c96a", { rough: 0.9 });
-    const bundle = new THREE.Group();
-    for (let i = 0; i < 14; i += 1) {
-      const a = (i / 14) * Math.PI * 2;
-      const r = 0.018 + (i % 3) * 0.006;
-      bundle.add(cyl(0.004, 0.004, 0.14 + (i % 4) * 0.02, strawMat, { x: Math.cos(a) * r, z: Math.sin(a) * r, rz: Math.PI / 2 + (i % 5) * 0.06, ry: a }, 6));
+function face(root, kind, pink, gold, red) {
+  const pipo = kind === 'paja', lolo = kind === 'madera';
+  const head = part(root, 'head', 1, [0,65,1.2]);
+  head.rotation.set(-.13,0,pipo ? -.055 : lolo ? .045 : 0);
+  const blush = new THREE.Color('#fb6670');
+  const base = pink.color;
+  sculpt(head, 'pig', mat('#fff', {rough:.73}), [0,0,0], {
+    sides: 44,
+    paint(c,x,y,z) {
+      const r = ((Math.abs(x)-16.4)/5.6)**2 + ((y+6)/4.2)**2;
+      c.copy(base).lerp(blush, z>0 ? .9*Math.exp(-r) : 0);
     }
-    bundle.position.set(0, 0.17, 0.095);
-    bundle.rotation.z = 0.2;
-    g.add(bundle);
-    arms[-1].rotation.z = -1.3;
-    arms[1].rotation.z = 1.3;
-    arms[-1].rotation.x = arms[1].rotation.x = -0.9;
-  } else if (item === "madera") {
-    // Tabla de madera cargada en diagonal
-    const wood = mat("#c58a52", { rough: 0.85 });
-    const plank = box(0.24, 0.028, 0.05, wood, { x: 0.02, y: 0.16, z: 0.1, rz: 0.55 });
-    g.add(plank);
-    [-0.06, 0.06].forEach((x) => g.add(box(0.03, 0.004, 0.052, mat("#9c6a3c", { rough: 0.9 }), { x: 0.02 + x, y: 0.16 + x * 0.6, z: 0.1, rz: 0.55 })));
-    arms[-1].rotation.z = -1.5;
-    arms[-1].rotation.x = -0.7;
-    arms[1].rotation.z = 0.3;
-    arms[1].rotation.x = -1.1;
-  } else if (item === "badilejo") {
-    // Badilejo de albañil en la mano derecha, en alto
-    const steel = mat("#c9ccd2", { rough: 0.3, metal: 0.7 });
-    const handle = mat("#8a5a33", { rough: 0.8 });
-    arms[1].rotation.z = 2.4;
-    arms[1].rotation.x = -0.4;
-    arms[1].add(cyl(0.006, 0.006, 0.05, handle, { y: -0.11, z: 0.012, rx: 0.6 }, 10));
-    const blade = cone(0.028, 0.06, steel, { y: -0.155, z: 0.03, rx: Math.PI - 0.6 }, 4);
-    blade.scale.set(1.2, 1, 0.25);
-    arms[1].add(blade);
-    arms[-1].rotation.z = -1.35;
-    arms[-1].rotation.x = -0.9;
+  });
+  const earColor = new THREE.Color('#e65e69');
+  const spots = mat('#c65450');
+  for (const s of [-1,1]) {
+    const ear = part(head,'ear',s,[s*15,10.8,-.8]);
+    ear.rotation.set(.09, -s*.18, -s*(pipo ? .95 : lolo ? .52 : .3));
+    sculpt(ear, 'ear', mat('#fff'), [0,0,0], {
+      scale:[s,1,1], sides:20,
+      paint(c,x,y,z,front) {
+        c.copy(base).lerp(earColor, THREE.MathUtils.smoothstep(front,.53,.88)*THREE.MathUtils.smoothstep(y,0,6)*THREE.MathUtils.smoothstep(17-y,0,4));
+      }
+    });
+    for (const [x,y,z] of [[15,-5.35,18],[17.7,-4.7,16.3],[16.7,-7.1,16.8]]) {
+      ell(head,spots,[s*x,y,z],[.5,.47,.25],[0,s*.6,0],8);
+    }
   }
+  eyes(head, {spread:lolo?11:11.6, height:2.6, depth:18.25, radius:pipo?5.48:5.22, iris:lolo?'#327167':'#994829'});
+  sculpt(head, 'snout', mat('#ff8887',{rough:.59}), [0,-4.45,22.4], {rotation:[1.5,0,0], sides:28});
+  const nostril = mat('#a5314b');
+  for (const s of [-1,1]) {
+    ell(head,nostril,[s*3.63,-4.1,27.87],[1.58,2.12,.43],[-.06,s*.13,-s*.09],14);
+  }
+  smile(head, [0,-12.2,20.3], lolo?6.55:7.35, pipo?3.2:lolo?2.22:2.75, .48);
+  if (pipo) boater(head, gold, red);
+  else {
+    const hair = mat(lolo?'#b3542b':'#854030');
+    const curl = part(head,'hair',1,[0,20,7]);
+    curl.rotation.y = lolo ? .23 : -.26;
+    const sign = lolo ? 1 : -1;
+    for (let i=0;i<(lolo ? 2 : 3);i++) {
+      const y = 1.5*i, x = i*2.2;
+      tube(curl,hair,[[sign*(6-x),-3,1],[sign*(1-x),.35+y,1],
+        [sign*(-4-x),.25+y,2],[sign*(-7-x),2.3+y,2],[sign*(-6.5-x),4.1+y,1]],
+      [2.8,3.4-i*.48,2.7-i*.4,1.6,.14],{segments:16,sides:10});
+    }
+  }
+}
 
-  /* -------------------------------- colita ------------------------------- */
-  const tail = mesh(new THREE.TorusGeometry(0.016, 0.005, 10, 24, Math.PI * 1.6), pinkDark, { y: 0.15, z: -0.078, rx: 0.4, ry: Math.PI / 2 });
-  tail.userData.sway = 0.4;
-  g.add(tail);
+function overalls(root, denim, gold, seam) {
+  ell(root, denim, [0,32.4,12.2],[11.1,8.2,2.4]);
+  for (const s of [-1,1]) {
+    tube(root,denim,[[s*7.1,35.5,12.8],[s*8.9,43,8.2],[s*9.5,45,-1],[s*7.5,39,-9.8],[s*4,28,-14]],
+      [2.18,2.3,2.4,2.3,2.3],{sides:10});
+    ell(root,gold,[s*7,36.2,14.1],[1.74,1.74,.79],[0,s*.2,0],12);
+  }
+  ell(root, seam, [0,26.25,14.24], [6.45,4.65,1.22]);
+  tube(root,denim,[[-6,28.6,14.47],[0,28.6,15.4],[6,28.6,14.47]],[.65,.65,.65],{segments:10});
+  for (const s of [-1,1]) ell(root,gold,[s*.62,25.4,15.43],[.87,1.44,.34],[0,0,-s*.67],8);
+}
 
-  // Keep the three familiar outfits and tools, with less infantile head
-  // proportions, smaller eyes and articulated load-bearing legs.
-  headGroup.scale.set(.84,.88,.9);
-  headGroup.position.y=.286;
-  headGroup.traverse(obj=>{if(obj.userData.eye){obj.scale.multiplyScalar(.9);}});
-  tail.userData.tail=1;
-  const holder=fit(g,.30);
-  holder.userData.sculpted={revision:RIG_REVISION,family:'fantasy',species:'pig',legs:2};
-  return holder;
+function workTool(arm, kind, gold) {
+  // Geometry, handle and fingers share the wrist, even on a wave.
+  const tool = part(arm,'hand',1,[0,-17.2,6.1]);
+  tool.rotation.z = -.55;
+  const wood = mat('#be6a33');
+  if (kind === 'paja') {
+    for (let i=0;i<9;i++) {
+      const a=i*2.4, d=i*.45, x=Math.cos(a)*d, z=Math.sin(a)*d;
+      tube(tool,i%3 ? gold : mat('#ffde76'),[[x,-7,z],[x*.48,0,z*.48],[x*1.32,10+i%5,z]],[.72,.77,.62],{segments:5,sides:6});
+    }
+    ell(tool,wood,[0,4.5,0],[3.25,1.25,3.1],undefined,10);
+  } else if (kind === 'madera') {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(6.8,23,2.9),wood);
+    tool.add(plank);
+    for (const x of [-1.9,1.2]) tube(tool,gold,[[x,-10,1.46],[x+.42,5,1.46],[x-.2,11,1.46]],[.1,.22,.07],{segments:8,sides:5});
+  } else {
+    ell(tool,wood,[0,.5,0],[1.48,7.3,1.48]);
+    ell(tool,gold,[0,6.55,0],[1.54,1,1.54],undefined,10);
+    const metal=mat('#96b9ce',{rough:.35,metal:.24});
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(5.5,11,4),metal);
+    blade.position.y=12;
+    blade.scale.z=.24;
+    tool.add(blade);
+  }
+}
+
+export function build({ item = null, tools = true } = {}) {
+  const root = new THREE.Group();
+  const lolo = item === 'madera', tito = item === 'badilejo';
+  const pink = mat(lolo?'#ffb994':tito?'#fda190':'#ffac9d',{rough:.7});
+  const hoof = mat('#843f42'), gold = mat('#ffa41f'), red = mat('#d63230');
+  const denim = mat(lolo?'#134e47':tito?'#234d9c':'#1585bd',{surface:'cloth'});
+  const seam = mat(lolo?'#237967':tito?'#3674c0':'#48b8da',{surface:'cloth'});
+  const tee = mat(lolo?'#29ad65':tito?'#da2235':'#ffe4a0',{surface:'cloth'});
+  const trim = mat(lolo?'#a2eb92':tito?'#ff9182':'#fff3d7');
+  if (tito) {
+    // Cuadros tejidos, sin descargar imágenes ni compartir estado con otros libros.
+    const pixels = new Uint8Array(8*8*4);
+    for (let i=0;i<64;i++) {
+      const light = Number(i%8<3)+Number(i<24);
+      pixels.set([[184,23,36,255],[246,75,72,255],[255,187,150,255]][light], i*4);
+    }
+    const map = new THREE.DataTexture(pixels,8,8);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.generateMipmaps = map.needsUpdate = true;
+    tee.color.set('#fff');
+    tee.map = map;
+  }
+  sculpt(root,'shirt',tee,[0,0,0]);
+  sculpt(root,'dungarees',denim,[0,lolo?-3:0,0]);
+  if (lolo) {
+    for (const y of [28,32]) {
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(y===28?17.5:17.1,.78,6,28),trim);
+      stripe.scale.y=.823;
+      stripe.position.y=y; stripe.rotation.x=Math.PI/2;
+      root.add(stripe);
+    }
+    ell(root,gold,[0,42,0],[14,4.3,13]);
+    ell(root,gold,[-9.6,39,10.65],[3.6,3.5,2.3]);
+    ell(root,gold,[-12,35.6,11],[2.26,5.45,1.45],[0,0,-.54]);
+  } else overalls(root,denim,gold,seam);
+  face(root,item,pink,gold,red);
+  for (const s of [-1,1]) {
+    const leg = part(root,'leg',s,[s*8,17,0]);
+    ell(leg,pink,[0,-7,0],[5.1,7.4,5.14]);
+    ell(leg,denim,[0,-1,0],[7.92,6.4,8.67]);
+    ell(leg,seam,[0,-5,0],[7.66,2.02,8.16]);
+    ell(leg,hoof,[0,-13,1.75],[6.07,4,7.4]);
+    for(const toe of [-1,1]) ell(leg,hoof,[toe*2.55,-13.45,5.65],[3.2,3.47,4.8],undefined,12);
+    const arm = part(root,'arm',s,[s*14.65,39,0]);
+    arm.rotation.z=s*.38;
+    arm.rotation.x=-.29;
+    arm.userData.sway=s*.55;
+    tube(arm,pink,[[0,0,0],[.8*s,-10,0],[0,-16.5,2]],[4.5,4.14,3.6],{segments:10,sides:12});
+    const sleeve = ell(arm,tee,[0,-3,0],[6.65,7.26,6.54]);
+    if (tito) {
+      const { position, uv } = sleeve.geometry.attributes;
+      for (let i=0; i<uv.count; i++) uv.setXY(i,position.getX(i)*.94,position.getY(i));
+    }
+    ell(arm,trim,[0,-7.25,0],[6.31,2.41,6.35]);
+    ell(arm,pink,[0,-17.4,2.7],[4.91,5.29,4.85]);
+    ell(arm,pink,[-s*3.04,-15.8,5.26],[2.61,2.85,2.5],undefined,12);
+    if (s===1 && tools && item) workTool(arm,item,gold);
+  }
+  const tail = part(root,'tail',1,[0,21,-13]);
+  tube(tail,pink,[[0,0,0],[0,2,-5],[4,5,-6],[7,2,-6],[3,.3,-6],[4,3,-6]],[1.48,1.38,1.22,1.18,1,.48],{segments:25});
+  return finish(root,'fantasy',{species:'pig',legs:2});
 }

@@ -2,7 +2,7 @@
 // escondido de cada página.
 
 import { Backdrop, seeded, VIEW_W, VIEW_H } from "./cuentos-art-base.jsx";
-import { CAST } from "./cuentos-art-cast.jsx";
+import { CAST, PIN_CAST } from "./cuentos-art-cast.jsx";
 import { Prop, propLayer, emblemFor } from "./cuentos-art-props.jsx";
 
 const PLACE = {
@@ -52,11 +52,37 @@ const PIN_SPOTS = [
   [396, 214],
 ];
 
-function SceneBody({ book, pageIndex, foundPin, onPin, interactive, showPin = true, showCast = true, sky = true, omit = null }) {
+// La lámina para WebGL solo necesita los fondos y los objetos. Los usuarios
+// de Scene pueden seguir intercalando las figuras y el pin en el SVG completo.
+export function SceneBackdrop({ book, pageIndex, sky = true, omit = null, children, overlay }) {
   const page = book.pages[pageIndex];
   const sceneSet = page.set || book.set;
   const seed = `${book.id}-${pageIndex}`;
   const props = [...(page.props || [])].filter((id) => !omit || !omit.has(id)).sort((a, b) => propLayer(a) - propLayer(b));
+  const drawProp = (id) => (
+    <Prop key={id} id={id} rand={seeded(`${seed}-${id}`)} light={page.light} set={sceneSet} />
+  );
+  return (
+    <svg
+      className="cuento-scene"
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label={`Ilustración: ${page.t}`}
+    >
+      <Backdrop set={sceneSet} light={page.light} seed={seed} sky={sky} />
+      {props.filter((id) => propLayer(id) <= 5).map(drawProp)}
+      {children}
+      {props.filter((id) => propLayer(id) > 5).map(drawProp)}
+      {overlay}
+    </svg>
+  );
+}
+
+export function Scene({ book, pageIndex, foundPin, onPin, interactive = true, showPin = true, showCast = true, sky = true, omit = null }) {
+  const page = book.pages[pageIndex];
+  const seed = `${book.id}-${pageIndex}`;
   const cast = page.cast || [];
   const castRand = seeded(`${seed}-cast`);
   // Un solo personaje: se mueve un poco y a veces mira al otro lado, para
@@ -69,14 +95,11 @@ function SceneBody({ book, pageIndex, foundPin, onPin, interactive, showPin = tr
   const spotRand = seeded(`${seed}-pin`);
   const spot = PIN_SPOTS[Math.floor(spotRand() * PIN_SPOTS.length)];
 
+  const overlay = page.pin && showPin ? (
+    <PinToken id={page.pin} x={spot[0]} y={spot[1]} found={foundPin} onPin={onPin} interactive={interactive} />
+  ) : null;
   return (
-    <>
-      <Backdrop set={sceneSet} light={page.light} seed={seed} sky={sky} />
-      {props
-        .filter((id) => propLayer(id) <= 5)
-        .map((id) => (
-          <Prop key={id} id={id} rand={seeded(`${seed}-${id}`)} light={page.light} set={sceneSet} />
-        ))}
+    <SceneBackdrop book={book} pageIndex={pageIndex} sky={sky} omit={omit} overlay={overlay}>
       {showCast && cast.map((who, i) => {
         const entry = CAST[who];
         if (!entry) return null;
@@ -91,38 +114,7 @@ function SceneBody({ book, pageIndex, foundPin, onPin, interactive, showPin = tr
           </g>
         );
       })}
-      {props
-        .filter((id) => propLayer(id) > 5)
-        .map((id) => (
-          <Prop key={id} id={id} rand={seeded(`${seed}-${id}`)} light={page.light} set={sceneSet} />
-        ))}
-      {page.pin && showPin ? (
-        <PinToken
-          id={page.pin}
-          x={spot[0]}
-          y={spot[1]}
-          found={foundPin}
-          onPin={onPin}
-          interactive={interactive}
-        />
-      ) : null}
-    </>
-  );
-}
-
-export function Scene({ book, pageIndex, foundPin, onPin, interactive = true, showPin = true, showCast = true, sky = true, omit = null }) {
-  const page = book.pages[pageIndex];
-  return (
-    <svg
-      className="cuento-scene"
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-      preserveAspectRatio="xMidYMid slice"
-      role="img"
-      aria-label={`Ilustración: ${page.t}`}
-    >
-      <SceneBody book={book} pageIndex={pageIndex} foundPin={foundPin} onPin={onPin} interactive={interactive} showPin={showPin} showCast={showCast} sky={sky} omit={omit} />
-    </svg>
+    </SceneBackdrop>
   );
 }
 
@@ -174,7 +166,7 @@ function PinToken({ id, x, y, found, onPin, interactive }) {
 /** Emblema aislado para el álbum y la repisa de souvenirs. */
 export function Souvenir({ id, size = 54, locked = false }) {
   const emblem = emblemFor(id);
-  const fallback = CAST[id];
+  const fallback = PIN_CAST[id];
   const Art = fallback ? fallback.Art : null;
   return (
     <svg
