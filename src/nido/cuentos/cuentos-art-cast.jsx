@@ -629,16 +629,12 @@ function LoboCama() {
   );
 }
 
-export const CAST = {
-  oso: { Art: Oso, h: 178 },
+// El lector 3D solo necesita estas ilustraciones en el álbum y las medallas.
+// Mantener el resto en CAST permite excluirlo al compilar la vista 3D.
+export const PIN_CAST = {
   buho: { Art: Buho, h: 150 },
   bufeo: { Art: Bufeo, h: 110, floats: true },
-  rana: { Art: Rana, h: 70 },
   pez: { Art: Pez, h: 100, floats: true },
-  nina: { Art: Nina, h: 166 },
-  nina2: { Art: Nina2, h: 166 },
-  nino: { Art: Nino, h: 172 },
-  maquinista: { Art: Maquinista, h: 190 },
   oveja: { Art: Oveja, h: 96 },
   zorro: { Art: Zorro, h: 140 },
   picaflor: { Art: Picaflor, h: 100, floats: true },
@@ -646,11 +642,21 @@ export const CAST = {
   vicuna: { Art: Vicuna, h: 180 },
   pelicano: { Art: Pelicano, h: 130 },
   ballena: { Art: Ballena, h: 140, floats: true },
+  lobo: { Art: Lobo, h: 214 },
+};
+
+export const CAST = {
+  ...PIN_CAST,
+  oso: { Art: Oso, h: 178 },
+  rana: { Art: Rana, h: 70 },
+  nina: { Art: Nina, h: 166 },
+  nina2: { Art: Nina2, h: 166 },
+  nino: { Art: Nino, h: 172 },
+  maquinista: { Art: Maquinista, h: 190 },
   carpintero: { Art: Carpintero, h: 96, floats: true },
   pipo: { Art: Pipo, h: 178 },
   lolo: { Art: Lolo, h: 160 },
   tito: { Art: Tito, h: 160 },
-  lobo: { Art: Lobo, h: 214 },
   caperucita: { Art: Caperucita, h: 178 },
   abuelita: { Art: Abuelita, h: 168 },
   cazador: { Art: Cazador, h: 198 },
